@@ -1,0 +1,55 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: long-assets
+  codec:
+    max-in-memory-size: 16MB
+  ai:
+    openai:
+      # 切到 MiniMax（M3 系列）—— 1M 上下文、专攻 Agent / 工具调用 / 代码 / 长上下文
+      # 文档：https://platform.minimaxi.com/docs/api-reference/text-openai-api
+      # 注意：Spring AI OpenAI 客户端会自己拼 /v1/chat/completions，所以 base-url 不要带 /v1
+      # ⚠️ 真实 API key 写在 .env 文件里（被 .gitignore 排除，不会进仓库）
+      # 复制 .env.example 为 .env 并填入你的 key：
+      #   cp .env.example .env
+      #   MINIMAXI_API_KEY=sk-api-xxxxxx
+      # 这里用 Spring 占位符读取，缺 key 时启动会报清晰错误
+      base-url: https://api.minimaxi.com
+      api-key: ${MINIMAXI_API_KEY:}
+      chat:
+        options:
+          model: MiniMax-M3
+          temperature: 0.3
+          # 2048 根本装不下一个完整 .vue/.ts 文件 —— MiniMax-M3 会把响应砍半，
+          # 这是「代码进了 result 但被截断 / 抽不到完整文件」的最大嫌疑。
+          # MiniMax-M3 单次输出可达 64K，所以给 16K 够一个文件 + 解释。
+          max-tokens: 16384
+          # 单次 chat/completions 请求的超时（包括 streaming）：MiniMax-M3 偶尔会慢，
+          # 60s 内没回应就抛异常，避免单个 step 把整轮反思卡死
+          timeout: 120s
+
+logging:
+  level:
+    com.example.longassets: DEBUG
+    org.springframework.ai: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+agent:
+  # 任务拆解最大深度（递归层级）
+  default-max-depth: 3
+  # 反思迭代最大次数（达到目标或上限即停止）
+  default-max-iterations: 5
+  # 提示词模板路径
+  prompts:
+    location: classpath:prompts/
+  # 生成的代码打包目录（任务结束后所有 DONE 步骤的代码会打成 zip 放在这里）
+  # 默认 Windows: %USERPROFILE%\agent-output
+  # 默认 Linux/Mac: $HOME/agent-output
+  output-dir: ${user.home}/agent-output
